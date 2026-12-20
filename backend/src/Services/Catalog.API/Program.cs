@@ -8,18 +8,24 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
+using Npgsql.NameTranslation;
 
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is not configured.");
 
+var nameTranslator = new NpgsqlNullNameTranslator();
+
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
-dataSourceBuilder.MapEnum<ProductType>("product_type");
+dataSourceBuilder.MapEnum<ProductType>("product_type", nameTranslator);
 var dataSource = dataSourceBuilder.Build();
 
 builder.Services.AddDbContext<CatalogDbContext>(options =>
-    options.UseNpgsql(dataSource));
+    options.UseNpgsql(dataSource, o =>
+    {
+        o.MapEnum<ProductType>("product_type", nameTranslator: nameTranslator);
+    }));
 
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
@@ -58,7 +64,6 @@ app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "Catalog.API" }));
 
-// Categorias (Público / Vitrine)
 app.MapGet("/api/storefront/{tenantId:guid}/categories", async (Guid tenantId, CatalogDbContext db, CancellationToken ct) =>
 {
     var categories = await db.Categories.AsNoTracking()
@@ -70,7 +75,6 @@ app.MapGet("/api/storefront/{tenantId:guid}/categories", async (Guid tenantId, C
     return Results.Ok(categories);
 });
 
-// Criar categoria (Painel)
 app.MapPost("/api/catalog/categories", async (CreateCategoryRequest req, CatalogDbContext db, CancellationToken ct) =>
 {
     var slug = req.Slug.Trim().ToLowerInvariant();
@@ -94,7 +98,6 @@ app.MapPost("/api/catalog/categories", async (CreateCategoryRequest req, Catalog
     return Results.Created($"/api/storefront/{category.TenantId}/categories", category);
 }).RequireAuthorization();
 
-// Listar catálogo completo da vitrine (Público)
 app.MapGet("/api/storefront/{tenantId:guid}/products", async (
     Guid tenantId,
     Guid? categoryId,
@@ -117,7 +120,6 @@ app.MapGet("/api/storefront/{tenantId:guid}/products", async (
     return Results.Ok(products);
 });
 
-// Criar produto polimórfico (Painel)
 app.MapPost("/api/catalog/products", async (CreateProductRequest req, CatalogDbContext db, CancellationToken ct) =>
 {
     if (req.ProductType == ProductType.SERVICE && (!req.ServiceDurationMinutes.HasValue || req.ServiceDurationMinutes <= 0))
@@ -150,7 +152,6 @@ app.MapPost("/api/catalog/products", async (CreateProductRequest req, CatalogDbC
     return Results.Created($"/api/storefront/{product.TenantId}/products/{product.Id}", product);
 }).RequireAuthorization();
 
-// Adicionar variante ao produto (Painel)
 app.MapPost("/api/catalog/products/{productId:guid}/variants", async (
     Guid productId,
     CreateVariantRequest req,
@@ -190,7 +191,6 @@ app.MapPost("/api/catalog/products/{productId:guid}/variants", async (
     return Results.Created($"/api/catalog/products/{productId}/variants/{variant.Id}", variant);
 }).RequireAuthorization();
 
-// Adicionar imagem ao produto/variante (Painel)
 app.MapPost("/api/catalog/products/{productId:guid}/images", async (
     Guid productId,
     AddProductImageRequest req,
