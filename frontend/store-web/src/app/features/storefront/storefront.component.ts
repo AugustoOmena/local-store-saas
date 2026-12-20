@@ -5,7 +5,7 @@ import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { maskPhoneBr } from '../../core/utils/input-masks';
+import { maskCepBr, maskPhoneBr } from '../../core/utils/input-masks';
 import {
   CartItem,
   StoreOrder,
@@ -59,7 +59,12 @@ interface TenantPublicInfo {
             </div>
           }
           @if (pixQrCode()) {
-            <textarea readonly rows="2" style="width: 100%; margin-top: 10px; padding: 8px; border-radius: 8px; border: 1px solid #BBF7D0; font-size: 12px;">{{ pixQrCode() }}</textarea>
+            <div style="display: flex; gap: 8px; margin-top: 10px; align-items: stretch;">
+              <textarea readonly rows="2" style="flex: 1; padding: 8px; border-radius: 8px; border: 1px solid #BBF7D0; font-size: 12px;">{{ pixQrCode() }}</textarea>
+              <button type="button" (click)="copyPixCode()" class="btn-outline" style="font-size: 12px; padding: 8px 14px; white-space: nowrap;">
+                {{ pixCopied() ? 'Copiado!' : 'Copiar Pix' }}
+              </button>
+            </div>
           }
         </section>
       }
@@ -150,6 +155,25 @@ interface TenantPublicInfo {
                     <option value="PICKUP">Retirada no local (Grátis)</option>
                     <option value="MELHOR_ENVIO">Melhor Envio (Frete)</option>
                   </select>
+                  @if (deliveryMethod() === 'MELHOR_ENVIO') {
+                    <div style="display: flex; gap: 8px; margin-top: 8px;">
+                      <input type="text" maxlength="9" [ngModel]="destinationCep()" (ngModelChange)="onCepChange($event)" placeholder="CEP (23900-000)" style="flex: 1; padding: 8px 10px; border-radius: 10px; border: 1px solid #E2E8F0; font-size: 13px;" />
+                      <button type="button" (click)="quoteShipping()" class="btn-outline" style="font-size: 12px; padding: 8px 12px;">Calcular</button>
+                    </div>
+                    @if (shippingOptions().length > 0) {
+                      <div style="display: grid; gap: 6px; margin-top: 8px;">
+                        @for (opt of shippingOptions(); track opt.id) {
+                          <label style="display: flex; justify-content: space-between; font-size: 12px; padding: 8px 10px; border: 1px solid #E2E8F0; border-radius: 8px; cursor: pointer;">
+                            <span>
+                              <input type="radio" name="shippingOpt" [checked]="selectedShippingPrice() === opt.price" (change)="selectedShippingPrice.set(opt.price)" />
+                              {{ opt.service }} ({{ opt.deliveryDays }} dias úteis)
+                            </span>
+                            <strong>R$ {{ opt.price.toFixed(2) }}</strong>
+                          </label>
+                        }
+                      </div>
+                    }
+                  }
                 </div>
                 <div>
                   <label for="payment-method" style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px;">Pagamento</label>
@@ -185,6 +209,10 @@ export class StorefrontComponent implements OnInit {
   readonly orderConfirmed = signal<StoreOrder | null>(null);
   readonly pixQrCode = signal<string | null>(null);
   readonly pixQrCodeBase64 = signal<string | null>(null);
+  readonly pixCopied = signal(false);
+  readonly destinationCep = signal('');
+  readonly shippingOptions = signal<Array<{ id: string; service: string; price: number; deliveryDays: number }>>([]);
+  readonly selectedShippingPrice = signal(0);
 
   readonly customerName = signal('');
   readonly customerEmail = signal('');
@@ -195,9 +223,11 @@ export class StorefrontComponent implements OnInit {
   readonly products = computed<StoreProduct[]>(() => this.state.getProducts(this.slug()));
   readonly cart = computed<CartItem[]>(() => this.state.getCart(this.slug()));
   readonly cartCount = computed(() => this.cart().reduce((sum, i) => sum + i.quantity, 0));
-  readonly cartTotal = computed(() =>
-    this.cart().reduce((sum, i) => sum + i.unitPrice * i.quantity, 0)
-  );
+  readonly cartTotal = computed(() => {
+    const subtotal = this.cart().reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+    const shipping = this.deliveryMethod() === 'MELHOR_ENVIO' ? this.selectedShippingPrice() : 0;
+    return subtotal + shipping;
+  });
 
   async ngOnInit() {
     this.slug.set(this.route.snapshot.paramMap.get('slug') ?? '');
@@ -213,6 +243,36 @@ export class StorefrontComponent implements OnInit {
 
   maskPhone(value: string): string {
     return maskPhoneBr(value);
+  }
+
+  onCepChange(value: string) {
+    this.destinationCep.set(maskCepBr(value));
+  }
+
+  async quoteShipping() {
+    const cep = this.destinationCep().replace(/\D/g, '');
+    if (cep.length !== 8) return;
+
+    try {
+      const res = await firstValueFrom(
+        this.http.post<{ options: Array<{ id: string; service: string; price: number; deliveryDays: number }> }>(
+          `${environment.commerceApiUrl}/api/shipping/quote`,
+          { destinationCep: cep, itemsCount: this.cartCount() }
+        )
+      );
+      this.shippingOptions.set(res.options);
+      if (res.options.length > 0) this.selectedShippingPrice.set(res.options[0].price);
+    } catch {
+      this.shippingOptions.set([]);
+    }
+  }
+
+  async copyPixCode() {
+    const code = this.pixQrCode();
+    if (!code) return;
+    await navigator.clipboard.writeText(code);
+    this.pixCopied.set(true);
+    setTimeout(() => this.pixCopied.set(false), 2000);
   }
 
   addProductToCart(product: StoreProduct) {
