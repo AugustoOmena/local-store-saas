@@ -38,20 +38,35 @@ builder.Services.AddCors(options =>
         policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod());
 });
 
+var supabaseUrl = builder.Configuration["Supabase:Url"]?.TrimEnd('/');
 var jwtSecret = builder.Configuration["Supabase:JwtSecret"];
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        options.TokenValidationParameters = new TokenValidationParameters
+        if (!string.IsNullOrWhiteSpace(supabaseUrl))
         {
-            ValidateIssuer = false,
-            ValidateAudience = false,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = !string.IsNullOrWhiteSpace(jwtSecret),
-            IssuerSigningKey = string.IsNullOrWhiteSpace(jwtSecret)
-                ? null
-                : new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
-        };
+            options.Authority = $"{supabaseUrl}/auth/v1";
+            options.RequireHttpsMetadata = true;
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidIssuer = $"{supabaseUrl}/auth/v1",
+                ValidateAudience = true,
+                ValidAudience = "authenticated",
+                ValidateLifetime = true
+            };
+        }
+        else if (!string.IsNullOrWhiteSpace(jwtSecret))
+        {
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = false,
+                ValidateAudience = false,
+                ValidateLifetime = true,
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
+            };
+        }
     });
 
 builder.Services.AddAuthorization();
