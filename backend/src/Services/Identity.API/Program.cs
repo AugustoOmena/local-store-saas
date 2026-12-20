@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
+using Npgsql.NameTranslation;
 using StoreSaas.SharedKernel.Errors;
 using StoreSaas.SharedKernel.Tenancy;
 
@@ -16,13 +17,19 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is not configured.");
 
+var nameTranslator = new NpgsqlNullNameTranslator();
+
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
-dataSourceBuilder.MapEnum<TenantMemberRole>("tenant_member_role");
-dataSourceBuilder.MapEnum<CustomDomainStatus>("custom_domain_status");
+dataSourceBuilder.MapEnum<TenantMemberRole>("tenant_member_role", nameTranslator);
+dataSourceBuilder.MapEnum<CustomDomainStatus>("custom_domain_status", nameTranslator);
 var dataSource = dataSourceBuilder.Build();
 
 builder.Services.AddDbContext<IdentityDbContext>(options =>
-    options.UseNpgsql(dataSource));
+    options.UseNpgsql(dataSource, o =>
+    {
+        o.MapEnum<TenantMemberRole>("tenant_member_role", nameTranslator: nameTranslator);
+        o.MapEnum<CustomDomainStatus>("custom_domain_status", nameTranslator: nameTranslator);
+    }));
 
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 
@@ -88,7 +95,6 @@ var slugRegex = new Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$", RegexOptions
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "Identity.API" }));
 
-// Sincroniza e retorna o usuário autenticado (Supabase Auth)
 app.MapGet("/api/me", async (ClaimsPrincipal principal, IdentityDbContext db, CancellationToken ct) =>
 {
     var user = await GetOrCreateCurrentUserAsync(principal, db, ct);
@@ -106,7 +112,6 @@ app.MapGet("/api/me", async (ClaimsPrincipal principal, IdentityDbContext db, Ca
     });
 }).RequireAuthorization();
 
-// Checa disponibilidade de nome ou slug em tempo real
 app.MapGet("/api/tenants/check-availability", async (string? name, string? slug, IdentityDbContext db, CancellationToken ct) =>
 {
     var nameAvailable = true;
@@ -131,7 +136,6 @@ app.MapGet("/api/tenants/check-availability", async (string? name, string? slug,
     return Results.Ok(new { nameAvailable, slugValid, slugAvailable });
 });
 
-// Cria uma nova loja e vincula o usuário autenticado como OWNER
 app.MapPost("/api/tenants", async (CreateTenantRequest request, ClaimsPrincipal principal, IdentityDbContext db, CancellationToken ct) =>
 {
     var user = await GetOrCreateCurrentUserAsync(principal, db, ct);
@@ -201,7 +205,6 @@ app.MapPost("/api/tenants", async (CreateTenantRequest request, ClaimsPrincipal 
     });
 }).RequireAuthorization();
 
-// Lista lojas onde o usuário autenticado é OWNER ou MANAGER
 app.MapGet("/api/my-tenants", async (ClaimsPrincipal principal, IdentityDbContext db, CancellationToken ct) =>
 {
     var user = await GetOrCreateCurrentUserAsync(principal, db, ct);
@@ -228,7 +231,6 @@ app.MapGet("/api/my-tenants", async (ClaimsPrincipal principal, IdentityDbContex
     return Results.Ok(stores);
 }).RequireAuthorization();
 
-// Retorna dados públicos da loja pelo slug ou domínio customizado
 app.MapGet("/api/tenants/public/{slugOrDomain}", async (string slugOrDomain, IdentityDbContext db, CancellationToken ct) =>
 {
     var normalized = slugOrDomain.Trim().ToLowerInvariant();

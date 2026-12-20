@@ -4,5 +4,6 @@ export const environment = {
   catalogApiUrl: 'http://localhost:5002',
   commerceApiUrl: 'http://localhost:5003',
   supabaseUrl: 'https://SEU_PROJETO.supabase.co',
-  supabaseAnonKey: 'SUA_ANON_KEY'
+  supabaseAnonKey: 'CONFIGURE_LOCALMENTE',
+  mercadoPagoPublicKey: 'CONFIGURE_LOCALMENTE'
 };
