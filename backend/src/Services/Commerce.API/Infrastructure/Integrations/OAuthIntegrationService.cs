@@ -146,7 +146,7 @@ public class OAuthIntegrationService(
     private string CreateState(Guid tenantId, string provider, string returnUrl)
     {
         var payload = $"{tenantId}|{provider}|{returnUrl}|{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
-        var payloadB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(payload));
+        var payloadB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(payload)).Replace("+", "-").Replace("/", "_").TrimEnd('=');
         var sig = ComputeHmac(payloadB64);
         return $"{payloadB64}.{sig}";
     }
@@ -165,7 +165,9 @@ public class OAuthIntegrationService(
                 Encoding.UTF8.GetBytes(parts[1])))
             return false;
 
-        var raw = Encoding.UTF8.GetString(Convert.FromBase64String(parts[0]));
+        var padded = parts[0].Replace("-", "+").Replace("_", "/");
+        padded = padded.PadRight(padded.Length + (4 - padded.Length % 4) % 4, '=');
+        var raw = Encoding.UTF8.GetString(Convert.FromBase64String(padded));
         var fields = raw.Split('|');
         if (fields.Length != 4) return false;
         if (!Guid.TryParse(fields[0], out tenantId)) return false;
