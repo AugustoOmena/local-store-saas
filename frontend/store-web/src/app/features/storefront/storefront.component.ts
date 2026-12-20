@@ -53,6 +53,14 @@ interface TenantPublicInfo {
             Total: <strong>R$ {{ orderConfirmed()!.total.toFixed(2) }}</strong> ·
             Pagamento: <strong>{{ orderConfirmed()!.paymentMethod }}</strong>.
           </p>
+          @if (pixQrCodeBase64()) {
+            <div style="margin-top: 14px;">
+              <img [src]="'data:image/png;base64,' + pixQrCodeBase64()" alt="QR Code Pix" style="width: 180px; height: 180px; border-radius: 12px; border: 1px solid #BBF7D0;" />
+            </div>
+          }
+          @if (pixQrCode()) {
+            <textarea readonly rows="2" style="width: 100%; margin-top: 10px; padding: 8px; border-radius: 8px; border: 1px solid #BBF7D0; font-size: 12px;">{{ pixQrCode() }}</textarea>
+          }
         </section>
       }
 
@@ -175,6 +183,8 @@ export class StorefrontComponent implements OnInit {
   readonly tenant = signal<TenantPublicInfo | null>(null);
   readonly cartOpen = signal(false);
   readonly orderConfirmed = signal<StoreOrder | null>(null);
+  readonly pixQrCode = signal<string | null>(null);
+  readonly pixQrCodeBase64 = signal<string | null>(null);
 
   readonly customerName = signal('');
   readonly customerEmail = signal('');
@@ -220,21 +230,57 @@ export class StorefrontComponent implements OnInit {
     this.state.removeFromCart(this.slug(), index);
   }
 
-  finalizeOrder() {
+  async finalizeOrder() {
     if (this.cart().length === 0) return;
 
-    const order: StoreOrder = {
-      id: crypto.randomUUID(),
+    this.pixQrCode.set(null);
+    this.pixQrCodeBase64.set(null);
+
+    const payload = {
       tenantSlug: this.slug(),
       customerName: this.customerName().trim() || 'Cliente',
       customerEmail: this.customerEmail().trim() || 'cliente@exemplo.com',
       customerPhone: this.customerPhone().trim(),
       deliveryMethod: this.deliveryMethod(),
       paymentMethod: this.paymentMethod(),
+      items: this.cart().map(i => ({
+        productId: i.productId,
+        name: i.name,
+        unitPrice: i.unitPrice,
+        quantity: i.quantity
+      }))
+    };
+
+    let orderId: string = crypto.randomUUID();
+    let status: StoreOrder['status'] = this.paymentMethod() === 'WHATSAPP' ? 'READY_FOR_PICKUP' : 'PENDING';
+
+    try {
+      const res = await firstValueFrom(
+        this.http.post<{ orderId?: string; status?: string; qrCode?: string; qrCodeBase64?: string }>(
+          `${environment.commerceApiUrl}/api/checkout/orders`,
+          payload
+        )
+      );
+      if (res.orderId) orderId = res.orderId;
+      if (res.qrCode) this.pixQrCode.set(res.qrCode);
+      if (res.qrCodeBase64) this.pixQrCodeBase64.set(res.qrCodeBase64);
+      if (res.status === 'approved') status = 'PAID';
+    } catch {
+      // Fallback local para não travar a confirmação caso o Commerce.API esteja offline
+    }
+
+    const order: StoreOrder = {
+      id: orderId,
+      tenantSlug: this.slug(),
+      customerName: payload.customerName,
+      customerEmail: payload.customerEmail,
+      customerPhone: payload.customerPhone,
+      deliveryMethod: this.deliveryMethod(),
+      paymentMethod: this.paymentMethod(),
       total: this.cartTotal(),
       items: [...this.cart()],
       createdAt: new Date().toISOString(),
-      status: this.paymentMethod() === 'WHATSAPP' ? 'READY_FOR_PICKUP' : 'PENDING'
+      status
     };
 
     this.state.createOrder(order);
