@@ -195,6 +195,9 @@ app.MapPost("/api/tenants", async (CreateTenantRequest request, ClaimsPrincipal 
         GooglePlaceId = request.GooglePlaceId
     };
 
+    db.Tenants.Add(tenant);
+    await db.SaveChangesAsync(ct);
+
     var member = new TenantMember
     {
         TenantId = tenant.Id,
@@ -202,7 +205,6 @@ app.MapPost("/api/tenants", async (CreateTenantRequest request, ClaimsPrincipal 
         Role = TenantMemberRole.OWNER
     };
 
-    db.Tenants.Add(tenant);
     db.TenantMembers.Add(member);
     await db.SaveChangesAsync(ct);
     await transaction.CommitAsync(ct);
