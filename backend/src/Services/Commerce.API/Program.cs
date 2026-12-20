@@ -8,23 +8,34 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
+using Npgsql.NameTranslation;
 
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is not configured.");
 
+var nameTranslator = new NpgsqlNullNameTranslator();
+
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
-dataSourceBuilder.MapEnum<FulfillmentType>("fulfillment_type");
-dataSourceBuilder.MapEnum<PaymentMethod>("payment_method");
-dataSourceBuilder.MapEnum<OrderStatus>("order_status");
-dataSourceBuilder.MapEnum<PaymentProvider>("payment_provider");
-dataSourceBuilder.MapEnum<PaymentStatus>("payment_status");
-dataSourceBuilder.MapEnum<IntegrationProvider>("integration_provider");
+dataSourceBuilder.MapEnum<FulfillmentType>("fulfillment_type", nameTranslator);
+dataSourceBuilder.MapEnum<PaymentMethod>("payment_method", nameTranslator);
+dataSourceBuilder.MapEnum<OrderStatus>("order_status", nameTranslator);
+dataSourceBuilder.MapEnum<PaymentProvider>("payment_provider", nameTranslator);
+dataSourceBuilder.MapEnum<PaymentStatus>("payment_status", nameTranslator);
+dataSourceBuilder.MapEnum<IntegrationProvider>("integration_provider", nameTranslator);
 var dataSource = dataSourceBuilder.Build();
 
 builder.Services.AddDbContext<CommerceDbContext>(options =>
-    options.UseNpgsql(dataSource));
+    options.UseNpgsql(dataSource, o =>
+    {
+        o.MapEnum<FulfillmentType>("fulfillment_type", nameTranslator: nameTranslator);
+        o.MapEnum<PaymentMethod>("payment_method", nameTranslator: nameTranslator);
+        o.MapEnum<OrderStatus>("order_status", nameTranslator: nameTranslator);
+        o.MapEnum<PaymentProvider>("payment_provider", nameTranslator: nameTranslator);
+        o.MapEnum<PaymentStatus>("payment_status", nameTranslator: nameTranslator);
+        o.MapEnum<IntegrationProvider>("integration_provider", nameTranslator: nameTranslator);
+    }));
 
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
@@ -63,7 +74,6 @@ app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "Commerce.API" }));
 
-// Checkout: cria pedido (permite guest ou usuário autenticado)
 app.MapPost("/api/checkout/orders", async (CreateOrderRequest req, CommerceDbContext db, CancellationToken ct) =>
 {
     if (req.Items is null || req.Items.Count == 0)
@@ -149,7 +159,6 @@ app.MapPost("/api/checkout/orders", async (CreateOrderRequest req, CommerceDbCon
     });
 });
 
-// Listar pedidos da loja (Painel do lojista)
 app.MapGet("/api/tenant/{tenantId:guid}/orders", async (
     Guid tenantId,
     OrderStatus? status,
@@ -167,7 +176,6 @@ app.MapGet("/api/tenant/{tenantId:guid}/orders", async (
     return Results.Ok(orders);
 }).RequireAuthorization();
 
-// Atualizar status do pedido (Painel do lojista)
 app.MapPatch("/api/tenant/{tenantId:guid}/orders/{orderId:guid}/status", async (
     Guid tenantId,
     Guid orderId,
@@ -188,7 +196,6 @@ app.MapPatch("/api/tenant/{tenantId:guid}/orders/{orderId:guid}/status", async (
     return Results.Ok(new { order.Id, order.OrderNumber, order.OrderStatus, order.TrackingCode });
 }).RequireAuthorization();
 
-// Webhook idempotente do Mercado Pago
 app.MapPost("/api/webhooks/mercadopago", async (WebhookPayloadRequest req, CommerceDbContext db, CancellationToken ct) =>
 {
     var alreadyProcessed = await db.WebhookEvents.AsNoTracking()
