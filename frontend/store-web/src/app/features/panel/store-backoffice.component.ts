@@ -502,8 +502,21 @@ export class StoreBackofficeComponent implements OnInit {
     this.productFeedback.set(`Produto "${newItem.name}" adicionado e já visível na vitrine!`);
   }
 
-  changeOrderStatus(orderId: string, status: 'PENDING' | 'PAID' | 'READY_FOR_PICKUP') {
+  async changeOrderStatus(orderId: string, status: 'PENDING' | 'PAID' | 'READY_FOR_PICKUP') {
     this.state.updateOrderStatus(orderId, status);
+    try {
+      await firstValueFrom(
+        this.http.patch(
+          `${environment.commerceApiUrl}/api/checkout/orders/${this.slug()}/${orderId}/status`,
+          { status }
+        )
+      );
+      this.apiOrders.update(list =>
+        list.map(o => (o.id === orderId ? { ...o, status } : o))
+      );
+    } catch {
+      return;
+    }
   }
 
   removeProduct(id: string) {
