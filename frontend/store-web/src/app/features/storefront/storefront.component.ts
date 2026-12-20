@@ -21,45 +21,47 @@ interface StorefrontProduct {
   imports: [CommonModule],
   template: `
     @if (theme.isLoading()) {
-      <p style="text-align: center; padding: 48px;">Carregando loja...</p>
+      <p style="text-align: center; padding: 64px; color: var(--text-muted);">Carregando loja...</p>
     } @else if (theme.activeTenant(); as tenant) {
-      <header style="background: var(--brand-primary); color: #fff; padding: 24px;">
-        <div style="max-width: 1080px; margin: 0 auto; display: flex; align-items: center; gap: 16px;">
+      <header style="padding: 24px 16px;">
+        <div class="glass-card" style="max-width: 1080px; margin: 0 auto; padding: 24px 28px; display: flex; align-items: center; gap: 18px;">
           @if (tenant.logoUrl) {
-            <img [src]="tenant.logoUrl" [alt]="tenant.name" style="width: 48px; height: 48px; border-radius: 8px; object-fit: cover;" />
+            <img [src]="tenant.logoUrl" [alt]="tenant.name" style="width: 56px; height: 56px; border-radius: 14px; object-fit: cover; box-shadow: 0 6px 18px rgba(219,39,119,0.18);" />
           }
           <div>
-            <h1>{{ tenant.name }}</h1>
+            <span class="badge-pink">Vitrine Oficial</span>
+            <h1 style="margin-top: 6px; font-size: 26px;">{{ tenant.name }}</h1>
             @if (tenant.description) {
-              <p style="opacity: 0.85;">{{ tenant.description }}</p>
+              <p style="color: var(--text-muted); margin-top: 2px;">{{ tenant.description }}</p>
             }
           </div>
         </div>
       </header>
 
-      <main style="max-width: 1080px; margin: 32px auto; padding: 0 16px;">
-        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px;">
+      <main style="max-width: 1080px; margin: 16px auto 48px; padding: 0 16px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 22px;">
           @for (item of products(); track item.id) {
-            <article style="background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.06);">
-              <div style="padding: 16px;">
-                <span style="font-size: 11px; text-transform: uppercase; color: var(--brand-secondary); font-weight: 700;">
-                  {{ item.productType }}
-                </span>
-                <h3 style="margin: 6px 0;">{{ item.name }}</h3>
-                @if (item.variants.length) {
-                  <p style="font-weight: 700;">
-                    R$ {{ (item.variants[0].discountPrice ?? item.variants[0].price).toFixed(2) }}
-                  </p>
-                }
-              </div>
+            <article class="glass-card" style="padding: 20px; display: flex; flex-direction: column; gap: 10px;">
+              <span class="badge-pink" style="align-self: flex-start;">{{ item.productType }}</span>
+              <h3 style="font-size: 18px;">{{ item.name }}</h3>
+              @if (item.description) {
+                <p style="color: var(--text-muted); font-size: 14px;">{{ item.description }}</p>
+              }
+              @if (item.variants.length) {
+                <p style="margin-top: auto; font-size: 20px; font-weight: 700; color: var(--brand-primary);">
+                  R$ {{ (item.variants[0].discountPrice ?? item.variants[0].price).toFixed(2) }}
+                </p>
+              }
             </article>
           } @empty {
-            <p>Nenhum produto ou serviço cadastrado ainda.</p>
+            <div class="glass-card" style="padding: 36px; text-align: center; grid-column: 1 / -1;">
+              <p style="color: var(--text-muted);">Nenhum produto ou serviço cadastrado ainda.</p>
+            </div>
           }
         </div>
       </main>
     } @else {
-      <p style="text-align: center; padding: 48px;">Loja não encontrada.</p>
+      <p style="text-align: center; padding: 64px; color: var(--text-muted);">Loja não encontrada.</p>
     }
   `
 })

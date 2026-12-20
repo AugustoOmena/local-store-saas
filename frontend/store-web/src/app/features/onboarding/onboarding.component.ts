@@ -12,57 +12,73 @@ import { SupabaseService } from '../../core/services/supabase.service';
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <main style="max-width: 680px; margin: 40px auto; padding: 24px; background: #fff; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.06);">
-      <header style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
-        <h1>Criar minha loja</h1>
-        @if (!supabase.currentUser()) {
-          <button (click)="supabase.signInWithGoogle()" style="padding: 10px 16px; background: var(--brand-primary); color: #fff; border: none; border-radius: 8px; cursor: pointer;">
-            Entrar com Google
-          </button>
-        } @else {
-          <button (click)="supabase.signOut()" style="padding: 8px 12px; border: 1px solid #cbd5e1; background: transparent; border-radius: 8px; cursor: pointer;">
-            Sair
-          </button>
+    <main style="max-width: 700px; margin: 48px auto; padding: 0 16px;">
+      <section class="glass-card" style="padding: 36px;">
+        <header style="display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 28px;">
+          <div>
+            <span class="badge-pink">SaaS Local</span>
+            <h1 style="margin-top: 8px; font-size: 28px; font-weight: 700;">Criar minha loja</h1>
+            <p style="color: var(--text-muted); margin-top: 4px; font-size: 14px;">
+              Monte sua vitrine moderna com identidade própria em minutos.
+            </p>
+          </div>
+          @if (!supabase.currentUser()) {
+            <button (click)="supabase.signInWithGoogle()" class="btn-primary">
+              Entrar com Google
+            </button>
+          } @else {
+            <button (click)="supabase.signOut()" class="btn-outline">
+              Sair
+            </button>
+          }
+        </header>
+
+        @if (errorMessage()) {
+          <div style="padding: 12px 16px; margin-bottom: 18px; background: #ffe4e6; color: #9f1239; border: 1px solid #fecdd3; border-radius: 12px; font-size: 14px;">
+            {{ errorMessage() }}
+          </div>
         }
-      </header>
 
-      @if (errorMessage()) {
-        <div style="padding: 12px; margin-bottom: 16px; background: #fee2e2; color: #991b1b; border-radius: 8px;">
-          {{ errorMessage() }}
-        </div>
-      }
-
-      <form (ngSubmit)="createStore()" style="display: grid; gap: 16px;">
-        <div>
-          <label>Nome da loja</label>
-          <input [(ngModel)]="name" name="name" required placeholder="Ex: Salão da Ana" style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px;" />
-        </div>
-
-        <div>
-          <label>Endereço (subdomínio)</label>
-          <input [(ngModel)]="slug" name="slug" required placeholder="ex: salao-da-ana" style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px;" />
-        </div>
-
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <form (ngSubmit)="createStore()" style="display: grid; gap: 18px;">
           <div>
-            <label>Cor primária</label>
-            <input type="color" [(ngModel)]="primaryColor" name="primaryColor" style="width: 100%; height: 42px;" />
+            <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px;">Nome da loja</label>
+            <input class="modern-input" [(ngModel)]="name" name="name" required placeholder="Ex: Studio Rosa" />
           </div>
+
           <div>
-            <label>Cor secundária</label>
-            <input type="color" [(ngModel)]="secondaryColor" name="secondaryColor" style="width: 100%; height: 42px;" />
+            <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px;">Endereço (subdomínio)</label>
+            <input class="modern-input" [(ngModel)]="slug" name="slug" required placeholder="ex: studio-rosa" />
           </div>
-        </div>
 
-        <div [style.background]="primaryColor" style="color: #fff; padding: 16px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center;">
-          <strong>{{ name || 'Preview da sua loja' }}</strong>
-          <span [style.background]="secondaryColor" style="padding: 6px 12px; border-radius: 6px; font-size: 13px;">Botão</span>
-        </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+            <div>
+              <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px;">Cor primária</label>
+              <input class="modern-input" type="color" [(ngModel)]="primaryColor" name="primaryColor" style="height: 46px; padding: 6px;" />
+            </div>
+            <div>
+              <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px;">Cor secundária</label>
+              <input class="modern-input" type="color" [(ngModel)]="secondaryColor" name="secondaryColor" style="height: 46px; padding: 6px;" />
+            </div>
+          </div>
 
-        <button type="submit" [disabled]="isSaving() || !supabase.currentUser()" style="padding: 12px; background: var(--brand-primary); color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer;">
-          {{ isSaving() ? 'Criando...' : 'Publicar loja' }}
-        </button>
-      </form>
+          <div
+            [style.background]="'linear-gradient(135deg, ' + primaryColor + ', ' + secondaryColor + ')'"
+            style="color: #fff; padding: 20px; border-radius: 16px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 12px 28px rgba(219, 39, 119, 0.22);"
+          >
+            <div>
+              <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.85;">Preview ao vivo</div>
+              <strong style="font-size: 18px;">{{ name || 'Sua Loja Incrível' }}</strong>
+            </div>
+            <span style="background: rgba(255,255,255,0.22); backdrop-filter: blur(8px); padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;">
+              Ver vitrine
+            </span>
+          </div>
+
+          <button type="submit" [disabled]="isSaving() || !supabase.currentUser()" class="btn-primary" style="width: 100%; padding: 14px;">
+            {{ isSaving() ? 'Publicando...' : 'Publicar loja' }}
+          </button>
+        </form>
+      </section>
     </main>
   `
 })
@@ -73,8 +89,8 @@ export class OnboardingComponent {
 
   name = '';
   slug = '';
-  primaryColor = '#0F172A';
-  secondaryColor = '#3B82F6';
+  primaryColor = '#db2777';
+  secondaryColor = '#f472b6';
   readonly isSaving = signal(false);
   readonly errorMessage = signal<string | null>(null);
 
