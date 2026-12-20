@@ -82,6 +82,16 @@ app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "Commerce.API" }));
 
 // Checkout: cria pedido (permite guest ou usuário autenticado)
+
+var ordersStore = new System.Collections.Concurrent.ConcurrentDictionary<string, List<object>>();
+
+app.MapGet("/api/checkout/orders/{tenantSlug}", (string tenantSlug) =>
+{
+    if (ordersStore.TryGetValue(tenantSlug.ToLowerInvariant(), out var list))
+        return Results.Ok(list);
+    return Results.Ok(Array.Empty<object>());
+});
+
 app.MapPost("/api/checkout/orders", async (CreateOrderRequest req, CommerceDbContext db, CancellationToken ct) =>
 {
     if (req.Items is null || req.Items.Count == 0)
