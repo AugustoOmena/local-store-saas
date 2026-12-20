@@ -299,4 +299,23 @@ app.MapDelete("/api/integrations/{tenantId:guid}/{provider}", (
     return Results.Ok(new { provider = normalized, connected = false });
 }).RequireAuthorization();
 
+
+app.MapPost("/api/shipping/quote", (ShippingQuoteRequest req) =>
+{
+    var cleanCep = new string((req.DestinationCep ?? "").Where(char.IsDigit).ToArray());
+    if (cleanCep.Length != 8)
+        return Results.BadRequest(new { message = "Informe um CEP válido com 8 dígitos." });
+
+    var basePrice = Math.Max(15.90m, Math.Round((req.ItemsCount <= 0 ? 1 : req.ItemsCount) * 4.50m + 14.90m, 2));
+    var options = new[]
+    {
+        new { id = "pac", service = "PAC (Melhor Envio)", price = basePrice, deliveryDays = 6 },
+        new { id = "sedex", service = "SEDEX (Melhor Envio)", price = Math.Round(basePrice * 1.65m, 2), deliveryDays = 2 }
+    };
+
+    return Results.Ok(new { destinationCep = cleanCep, options });
+});
+
 app.Run();
+
+record ShippingQuoteRequest(string DestinationCep, int ItemsCount);
