@@ -110,6 +110,9 @@ interface MyTenantItem {
                   <a [routerLink]="['/painel', store.slug, 'catalogo']" class="btn-primary" style="text-decoration: none; font-size: 13px; flex: 1; text-align: center;">
                     Gerenciar
                   </a>
+                  <a [routerLink]="['/painel', store.slug, 'integracoes']" class="btn-outline" style="text-decoration: none; font-size: 13px; flex: 1; text-align: center;">
+                    Integrações
+                  </a>
                 </div>
               </article>
             }
