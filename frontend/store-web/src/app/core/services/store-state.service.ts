@@ -106,6 +106,14 @@ export class StoreStateService {
     this.clearCart(order.tenantSlug);
   }
 
+  updateOrderStatus(orderId: string, status: StoreOrder['status']): void {
+    const next = this.allOrders().map(o =>
+      o.id === orderId ? { ...o, status } : o
+    );
+    this.allOrders.set(next);
+    this.writeJson(ORDERS_KEY, next);
+  }
+
   private readJson<T>(key: string, fallback: T): T {
     try {
       const raw = localStorage.getItem(key);

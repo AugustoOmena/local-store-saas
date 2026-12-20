@@ -125,10 +125,22 @@ interface CustomerSummary {
                     <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
                       {{ o.items.length }} item(ns) · {{ o.deliveryMethod }} · {{ o.paymentMethod }}
                     </div>
+                    @if (o.deliveryMethod === 'PICKUP' && o.pickupAddress) {
+                      <div style="font-size: 12px; color: #166534; margin-top: 2px;">
+                        Retirada: {{ o.pickupAddress }}
+                      </div>
+                    }
                   </div>
                   <div style="text-align: right;">
                     <strong>R$ {{ o.total.toFixed(2) }}</strong>
-                    <div class="badge-pink" style="font-size: 11px; margin-top: 2px;">{{ o.status }}</div>
+                    <div style="display: flex; gap: 6px; align-items: center; justify-content: flex-end; margin-top: 4px;">
+                      <span class="badge-pink" style="font-size: 11px;">{{ o.status }}</span>
+                      @if (o.status === 'PENDING') {
+                        <button type="button" (click)="changeOrderStatus(o.id, 'PAID')" class="btn-outline" style="font-size: 11px; padding: 3px 8px;">
+                          Marcar pago
+                        </button>
+                      }
+                    </div>
                   </div>
                 </article>
               }
@@ -488,6 +500,10 @@ export class StoreBackofficeComponent implements OnInit {
     this.productDescription.set('');
     this.variants.set([]);
     this.productFeedback.set(`Produto "${newItem.name}" adicionado e já visível na vitrine!`);
+  }
+
+  changeOrderStatus(orderId: string, status: 'PENDING' | 'PAID' | 'READY_FOR_PICKUP') {
+    this.state.updateOrderStatus(orderId, status);
   }
 
   removeProduct(id: string) {
