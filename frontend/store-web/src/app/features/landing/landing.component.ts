@@ -41,7 +41,9 @@ interface MyTenantItem {
         }
       </header>
 
-      @if (!supabase.currentUser()) {
+      @if (!supabase.isAuthReady()) {
+        <p style="text-align: center; padding: 64px; color: var(--text-muted);">Verificando autenticação...</p>
+      } @else if (!supabase.currentUser()) {
         <section class="glass-card" style="padding: 56px 36px; text-align: center; max-width: 780px; margin: 0 auto;">
           <span class="badge-pink">SaaS para negócios locais</span>
           <h1 style="font-size: 42px; line-height: 1.15; margin-top: 16px; letter-spacing: -0.03em;">
@@ -134,20 +136,22 @@ export class LandingComponent implements OnInit {
 
   readonly tenants = signal<MyTenantItem[]>([]);
   readonly isLoading = signal(false);
+  private hasAutoRedirected = false;
 
   constructor() {
     effect(() => {
+      const ready = this.supabase.isAuthReady();
       const token = this.supabase.accessToken();
-      if (token) {
+      if (ready && token) {
         this.loadMyTenants();
-      } else {
+      } else if (ready && !token) {
         this.tenants.set([]);
       }
     });
   }
 
   async ngOnInit() {
-    if (this.supabase.accessToken()) {
+    if (this.supabase.isAuthReady() && this.supabase.accessToken()) {
       await this.loadMyTenants();
     }
   }
@@ -159,6 +163,10 @@ export class LandingComponent implements OnInit {
         this.http.get<MyTenantItem[]>(`${environment.identityApiUrl}/api/my-tenants`)
       );
       this.tenants.set(items);
+      if (items.length === 0 && !this.hasAutoRedirected) {
+        this.hasAutoRedirected = true;
+        await this.router.navigate(['/criar-site']);
+      }
     } catch {
       this.tenants.set([]);
     } finally {
