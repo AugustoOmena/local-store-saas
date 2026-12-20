@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Commerce.API.Contracts;
 using Commerce.API.Domain;
+using Commerce.API.Infrastructure.Integrations;
 using Commerce.API.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -68,6 +69,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         }
     });
 
+builder.Services.AddHttpClient();
+builder.Services.AddSingleton<OAuthIntegrationService>();
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
@@ -226,5 +229,74 @@ app.MapPost("/api/webhooks/mercadopago", async (WebhookPayloadRequest req, Comme
 
     return Results.Ok(new { status = "processed", eventId = webhookEvent.EventId });
 });
+
+
+app.MapGet("/api/integrations/{tenantId:guid}/status", (
+    Guid tenantId,
+    OAuthIntegrationService oauth) =>
+{
+    return Results.Ok(oauth.GetTenantStatus(tenantId));
+}).RequireAuthorization();
+
+app.MapGet("/api/integrations/{provider}/authorize", (
+    string provider,
+    Guid tenantId,
+    string? returnUrl,
+    OAuthIntegrationService oauth) =>
+{
+    var normalized = provider.ToLowerInvariant() switch
+    {
+        "mercadopago" => "MERCADO_PAGO",
+        "melhorenvio" => "MELHOR_ENVIO",
+        _ => null
+    };
+    if (normalized is null)
+        return Results.BadRequest(new { code = "INVALID_PROVIDER", message = "Provedor inválido." });
+
+    var url = oauth.BuildAuthorizeUrl(normalized, tenantId, returnUrl ?? "http://localhost:4200");
+    return Results.Ok(new { authorizeUrl = url, provider = normalized });
+}).RequireAuthorization();
+
+app.MapGet("/api/integrations/{provider}/callback", async (
+    string provider,
+    string? code,
+    string? state,
+    OAuthIntegrationService oauth,
+    CancellationToken ct) =>
+{
+    var normalized = provider.ToLowerInvariant() switch
+    {
+        "mercadopago" => "MERCADO_PAGO",
+        "melhorenvio" => "MELHOR_ENVIO",
+        _ => null
+    };
+    if (normalized is null || string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(state))
+        return Results.Redirect("http://localhost:4200/?integration_error=invalid_callback");
+
+    var result = await oauth.HandleCallbackAsync(normalized, code, state, ct);
+    var separator = result.ReturnUrl.Contains('?') ? "&" : "?";
+    if (result.Ok)
+        return Results.Redirect($"{result.ReturnUrl}{separator}connected={provider.ToLowerInvariant()}");
+
+    return Results.Redirect($"{result.ReturnUrl}{separator}integration_error={Uri.EscapeDataString(result.Error ?? "error")}");
+});
+
+app.MapDelete("/api/integrations/{tenantId:guid}/{provider}", (
+    Guid tenantId,
+    string provider,
+    OAuthIntegrationService oauth) =>
+{
+    var normalized = provider.ToLowerInvariant() switch
+    {
+        "mercadopago" => "MERCADO_PAGO",
+        "melhorenvio" => "MELHOR_ENVIO",
+        _ => null
+    };
+    if (normalized is null)
+        return Results.BadRequest(new { code = "INVALID_PROVIDER", message = "Provedor inválido." });
+
+    oauth.Disconnect(tenantId, normalized);
+    return Results.Ok(new { provider = normalized, connected = false });
+}).RequireAuthorization();
 
 app.Run();
