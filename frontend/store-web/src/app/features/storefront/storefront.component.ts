@@ -6,6 +6,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { maskCepBr, maskPhoneBr } from '../../core/utils/input-masks';
+import { PickupLocation, PickupMapPickerComponent } from '../../shared/components/pickup-map-picker.component';
 import {
   CartItem,
   StoreOrder,
@@ -25,7 +26,7 @@ interface TenantPublicInfo {
 @Component({
   selector: 'app-storefront',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, PickupMapPickerComponent],
   template: `
     <main style="max-width: 1120px; margin: 0 auto; padding: 28px 16px 64px;">
       <header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 28px;">
@@ -155,6 +156,14 @@ interface TenantPublicInfo {
                     <option value="PICKUP">Retirada no local (Grátis)</option>
                     <option value="MELHOR_ENVIO">Melhor Envio (Frete)</option>
                   </select>
+                  @if (deliveryMethod() === 'PICKUP') {
+                    <app-pickup-map-picker (locationSelected)="onPickupLocationSelected($event)" />
+                    @if (pickupAddress()) {
+                      <div style="margin-top: 6px; font-size: 12px; color: #166534;">
+                        Retirada definida em: <strong>{{ pickupAddress() }}</strong>
+                      </div>
+                    }
+                  }
                   @if (deliveryMethod() === 'MELHOR_ENVIO') {
                     <div style="display: flex; gap: 8px; margin-top: 8px;">
                       <input type="text" maxlength="9" [ngModel]="destinationCep()" (ngModelChange)="onCepChange($event)" placeholder="CEP (23900-000)" style="flex: 1; padding: 8px 10px; border-radius: 10px; border: 1px solid #E2E8F0; font-size: 13px;" />
@@ -213,6 +222,7 @@ export class StorefrontComponent implements OnInit {
   readonly destinationCep = signal('');
   readonly shippingOptions = signal<Array<{ id: string; service: string; price: number; deliveryDays: number }>>([]);
   readonly selectedShippingPrice = signal(0);
+  readonly pickupAddress = signal('');
 
   readonly customerName = signal('');
   readonly customerEmail = signal('');
@@ -243,6 +253,10 @@ export class StorefrontComponent implements OnInit {
 
   maskPhone(value: string): string {
     return maskPhoneBr(value);
+  }
+
+  onPickupLocationSelected(loc: PickupLocation) {
+    this.pickupAddress.set(loc.address);
   }
 
   onCepChange(value: string) {
