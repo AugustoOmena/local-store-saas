@@ -194,6 +194,11 @@ interface TenantPublicInfo {
                 </div>
               </div>
 
+              @if (checkoutError()) {
+                <div style="background: #FEE2E2; color: #991B1B; padding: 10px 14px; border-radius: 10px; font-size: 13px; margin-bottom: 12px;">
+                  {{ checkoutError() }}
+                </div>
+              }
               <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-top: 16px; border-top: 1px solid #F1F5F9;">
                 <strong style="font-size: 20px;">Total: R$ {{ cartTotal().toFixed(2) }}</strong>
                 <button type="button" (click)="finalizeOrder()" class="btn-primary" style="font-size: 14px; padding: 12px 24px;">
@@ -223,6 +228,7 @@ export class StorefrontComponent implements OnInit {
   readonly shippingOptions = signal<Array<{ id: string; service: string; price: number; deliveryDays: number }>>([]);
   readonly selectedShippingPrice = signal(0);
   readonly pickupAddress = signal('');
+  readonly checkoutError = signal('');
 
   readonly customerName = signal('');
   readonly customerEmail = signal('');
@@ -306,6 +312,24 @@ export class StorefrontComponent implements OnInit {
 
   async finalizeOrder() {
     if (this.cart().length === 0) return;
+
+    this.checkoutError.set('');
+    if (!this.customerName().trim()) {
+      this.checkoutError.set('Informe seu nome para finalizar o pedido.');
+      return;
+    }
+    if (!this.customerEmail().trim() || !this.customerEmail().includes('@')) {
+      this.checkoutError.set('Informe um e-mail válido.');
+      return;
+    }
+    if (this.deliveryMethod() === 'MELHOR_ENVIO' && this.destinationCep().replace(/\D/g, '').length !== 8) {
+      this.checkoutError.set('Informe um CEP válido e calcule o frete.');
+      return;
+    }
+    if (this.deliveryMethod() === 'PICKUP' && !this.pickupAddress().trim()) {
+      this.checkoutError.set('Selecione o ponto de retirada no mapa.');
+      return;
+    }
 
     this.pixQrCode.set(null);
     this.pixQrCodeBase64.set(null);
