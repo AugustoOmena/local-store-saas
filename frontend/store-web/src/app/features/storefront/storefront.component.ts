@@ -316,6 +316,7 @@ export class StorefrontComponent implements OnInit {
       customerEmail: this.customerEmail().trim() || 'cliente@exemplo.com',
       customerPhone: this.customerPhone().trim(),
       deliveryMethod: this.deliveryMethod(),
+      pickupAddress: this.deliveryMethod() === 'PICKUP' ? this.pickupAddress() : '',
       paymentMethod: this.paymentMethod(),
       items: this.cart().map(i => ({
         productId: i.productId,
@@ -350,6 +351,7 @@ export class StorefrontComponent implements OnInit {
       customerEmail: payload.customerEmail,
       customerPhone: payload.customerPhone,
       deliveryMethod: this.deliveryMethod(),
+      pickupAddress: this.deliveryMethod() === 'PICKUP' ? this.pickupAddress() : '',
       paymentMethod: this.paymentMethod(),
       total: this.cartTotal(),
       items: [...this.cart()],

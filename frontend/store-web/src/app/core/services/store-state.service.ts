@@ -33,6 +33,7 @@ export interface StoreOrder {
   customerEmail: string;
   customerPhone: string;
   deliveryMethod: 'PICKUP' | 'MELHOR_ENVIO';
+  pickupAddress?: string;
   paymentMethod: 'PIX' | 'CREDIT_CARD' | 'WHATSAPP';
   total: number;
   items: CartItem[];
