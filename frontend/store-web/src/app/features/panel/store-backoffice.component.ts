@@ -380,7 +380,17 @@ export class StoreBackofficeComponent implements OnInit {
   readonly products = computed<StoreProduct[]>(() => this.state.getProducts(this.slug()));
   readonly activeProductsCount = computed(() => this.products().filter(p => p.active).length);
 
-  readonly orders = computed(() => this.state.getOrders(this.slug()));
+  readonly apiOrders = signal<any[]>([]);
+  readonly orders = computed(() => {
+    const local = this.state.getOrders(this.slug());
+    const map = new Map<string, any>();
+    for (const o of [...this.apiOrders(), ...local]) {
+      if (o?.id) map.set(o.id, o);
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? ''))
+    );
+  });
   readonly totalSales = computed(() => this.orders().reduce((sum, o) => sum + o.total, 0));
   readonly averageTicket = computed(() =>
     this.orders().length > 0 ? this.totalSales() / this.orders().length : 0
@@ -428,6 +438,17 @@ export class StoreBackofficeComponent implements OnInit {
       this.tenant.set(store);
     } catch {
       this.tenant.set(null);
+    }
+
+    try {
+      const remoteOrders = await firstValueFrom(
+        this.http.get<any[]>(`${environment.commerceApiUrl}/api/checkout/orders/${this.slug()}`)
+      );
+      if (Array.isArray(remoteOrders)) {
+        this.apiOrders.set(remoteOrders);
+      }
+    } catch {
+      this.apiOrders.set([]);
     }
   }
 
