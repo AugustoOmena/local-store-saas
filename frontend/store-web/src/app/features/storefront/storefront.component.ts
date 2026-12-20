@@ -1,91 +1,244 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute } from '@angular/router';
+import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { TenantThemeService } from '../../core/services/tenant-theme.service';
 import { environment } from '../../../environments/environment';
+import { maskPhoneBr } from '../../core/utils/input-masks';
+import {
+  CartItem,
+  StoreOrder,
+  StoreProduct,
+  StoreStateService
+} from '../../core/services/store-state.service';
 
-interface StorefrontProduct {
+interface TenantPublicInfo {
   id: string;
   name: string;
-  description?: string;
-  productType: string;
-  variants: { id: string; price: number; discountPrice?: number }[];
-  images: { imageUrl: string; isPrimary: boolean }[];
+  slug: string;
+  primaryColor?: string;
+  secondaryColor?: string;
+  whatsapp?: string;
 }
 
 @Component({
   selector: 'app-storefront',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   template: `
-    @if (theme.isLoading()) {
-      <p style="text-align: center; padding: 64px; color: var(--text-muted);">Carregando loja...</p>
-    } @else if (theme.activeTenant(); as tenant) {
-      <header style="padding: 24px 16px;">
-        <div class="glass-card" style="max-width: 1080px; margin: 0 auto; padding: 24px 28px; display: flex; align-items: center; gap: 18px;">
-          @if (tenant.logoUrl) {
-            <img [src]="tenant.logoUrl" [alt]="tenant.name" style="width: 56px; height: 56px; border-radius: 14px; object-fit: cover; box-shadow: 0 6px 18px rgba(219,39,119,0.18);" />
-          }
-          <div>
-            <span class="badge-pink">Vitrine Oficial</span>
-            <h1 style="margin-top: 6px; font-size: 26px;">{{ tenant.name }}</h1>
-            @if (tenant.description) {
-              <p style="color: var(--text-muted); margin-top: 2px;">{{ tenant.description }}</p>
-            }
-          </div>
+    <main style="max-width: 1120px; margin: 0 auto; padding: 28px 16px 64px;">
+      <header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 28px;">
+        <div>
+          <span class="badge-pink">Vitrine oficial</span>
+          <h1 style="font-size: 30px; margin: 6px 0 0;" [style.color]="tenant()?.primaryColor || '#DB2777'">
+            {{ tenant()?.name || slug() }}
+          </h1>
+        </div>
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <a [routerLink]="['/painel', slug(), 'catalogo']" class="btn-outline" style="text-decoration: none; font-size: 13px;">
+            Painel da loja
+          </a>
+          <button type="button" (click)="cartOpen.set(!cartOpen())" class="btn-primary" style="font-size: 13px;">
+            Carrinho ({{ cartCount() }})
+          </button>
         </div>
       </header>
 
-      <main style="max-width: 1080px; margin: 16px auto 48px; padding: 0 16px;">
-        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 22px;">
-          @for (item of products(); track item.id) {
-            <article class="glass-card" style="padding: 20px; display: flex; flex-direction: column; gap: 10px;">
-              <span class="badge-pink" style="align-self: flex-start;">{{ item.productType }}</span>
-              <h3 style="font-size: 18px;">{{ item.name }}</h3>
-              @if (item.description) {
-                <p style="color: var(--text-muted); font-size: 14px;">{{ item.description }}</p>
+      @if (orderConfirmed()) {
+        <section class="glass-card" style="padding: 28px; margin-bottom: 24px; border: 1px solid #BBF7D0; background: #F0FDF4;">
+          <h2 style="font-size: 20px; color: #166534; margin-bottom: 6px;">Pedido registrado com sucesso!</h2>
+          <p style="font-size: 14px; color: #15803D; margin: 0;">
+            Código: <strong>{{ orderConfirmed()!.id.slice(0, 8).toUpperCase() }}</strong> ·
+            Total: <strong>R$ {{ orderConfirmed()!.total.toFixed(2) }}</strong> ·
+            Pagamento: <strong>{{ orderConfirmed()!.paymentMethod }}</strong>.
+          </p>
+        </section>
+      }
+
+      <div style="display: grid; grid-template-columns: 1fr; gap: 24px;">
+        <section>
+          @if (products().length === 0) {
+            <div class="glass-card" style="padding: 36px; text-align: center;">
+              <h2 style="font-size: 18px; margin-bottom: 8px;">Nenhum produto publicado ainda</h2>
+              <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 16px;">
+                Acesse o painel da loja para cadastrar os primeiros produtos ou serviços.
+              </p>
+              <a [routerLink]="['/painel', slug(), 'catalogo']" class="btn-primary" style="text-decoration: none; font-size: 14px;">
+                Cadastrar produtos
+              </a>
+            </div>
+          } @else {
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px;">
+              @for (product of products(); track product.id) {
+                <article class="glass-card" style="padding: 20px; display: flex; flex-direction: column; gap: 10px;">
+                  <div style="display: flex; justify-content: space-between; align-items: start; gap: 8px;">
+                    <h2 style="font-size: 17px; margin: 0;">{{ product.name }}</h2>
+                    <span class="badge-pink" style="font-size: 11px;">{{ product.category }}</span>
+                  </div>
+                  @if (product.description) {
+                    <p style="font-size: 13px; color: var(--text-muted); margin: 0;">{{ product.description }}</p>
+                  }
+                  <div style="font-size: 20px; font-weight: 700; margin-top: auto;" [style.color]="tenant()?.primaryColor || '#DB2777'">
+                    R$ {{ product.price.toFixed(2) }}
+                  </div>
+                  <small style="font-size: 12px; color: var(--text-muted);">Estoque: {{ product.stock }}</small>
+                  <button type="button" (click)="addProductToCart(product)" class="btn-primary" style="font-size: 13px; margin-top: 6px;">
+                    Adicionar ao carrinho
+                  </button>
+                </article>
               }
-              @if (item.variants.length) {
-                <p style="margin-top: auto; font-size: 20px; font-weight: 700; color: var(--brand-primary);">
-                  R$ {{ (item.variants[0].discountPrice ?? item.variants[0].price).toFixed(2) }}
-                </p>
-              }
-            </article>
-          } @empty {
-            <div class="glass-card" style="padding: 36px; text-align: center; grid-column: 1 / -1;">
-              <p style="color: var(--text-muted);">Nenhum produto ou serviço cadastrado ainda.</p>
             </div>
           }
-        </div>
-      </main>
-    } @else {
-      <p style="text-align: center; padding: 64px; color: var(--text-muted);">Loja não encontrada.</p>
-    }
+        </section>
+
+        @if (cartOpen()) {
+          <section class="glass-card" style="padding: 28px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+              <h2 style="font-size: 20px; margin: 0;">Carrinho e Checkout</h2>
+              <button type="button" (click)="cartOpen.set(false)" class="btn-outline" style="font-size: 12px; padding: 6px 12px;">
+                Fechar
+              </button>
+            </div>
+
+            @if (cart().length === 0) {
+              <p style="color: var(--text-muted); font-size: 14px;">Seu carrinho está vazio.</p>
+            } @else {
+              <div style="display: grid; gap: 10px; margin-bottom: 20px;">
+                @for (item of cart(); track $index) {
+                  <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px; border: 1px solid #F1F5F9; border-radius: 12px;">
+                    <div>
+                      <strong>{{ item.name }}</strong>
+                      <div style="font-size: 12px; color: var(--text-muted);">
+                        Qtd: {{ item.quantity }} · R$ {{ item.unitPrice.toFixed(2) }}
+                      </div>
+                    </div>
+                    <button type="button" (click)="removeItem($index)" class="btn-outline" style="font-size: 12px; padding: 6px 10px;">
+                      Remover
+                    </button>
+                  </div>
+                }
+              </div>
+
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 18px;">
+                <div>
+                  <label for="checkout-name" style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px;">Seu nome</label>
+                  <input id="checkout-name" type="text" [ngModel]="customerName()" (ngModelChange)="customerName.set($event)" placeholder="Maria Silva" style="width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #E2E8F0; font-size: 14px;" />
+                </div>
+                <div>
+                  <label for="checkout-email" style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px;">E-mail</label>
+                  <input id="checkout-email" type="email" [ngModel]="customerEmail()" (ngModelChange)="customerEmail.set($event)" placeholder="maria@email.com" style="width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #E2E8F0; font-size: 14px;" />
+                </div>
+                <div>
+                  <label for="checkout-phone" style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px;">WhatsApp</label>
+                  <input id="checkout-phone" type="tel" maxlength="15" [ngModel]="customerPhone()" (ngModelChange)="customerPhone.set(maskPhone($event))" placeholder="(24) 99999-9999" style="width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #E2E8F0; font-size: 14px;" />
+                </div>
+              </div>
+
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 20px;">
+                <div>
+                  <label for="delivery-method" style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px;">Entrega</label>
+                  <select id="delivery-method" [ngModel]="deliveryMethod()" (ngModelChange)="deliveryMethod.set($event)" style="width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #E2E8F0; font-size: 14px;">
+                    <option value="PICKUP">Retirada no local (Grátis)</option>
+                    <option value="MELHOR_ENVIO">Melhor Envio (Frete)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="payment-method" style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px;">Pagamento</label>
+                  <select id="payment-method" [ngModel]="paymentMethod()" (ngModelChange)="paymentMethod.set($event)" style="width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #E2E8F0; font-size: 14px;">
+                    <option value="PIX">Pix (Mercado Pago)</option>
+                    <option value="CREDIT_CARD">Cartão de Crédito (Mercado Pago)</option>
+                    <option value="WHATSAPP">Combinar no WhatsApp</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-top: 16px; border-top: 1px solid #F1F5F9;">
+                <strong style="font-size: 20px;">Total: R$ {{ cartTotal().toFixed(2) }}</strong>
+                <button type="button" (click)="finalizeOrder()" class="btn-primary" style="font-size: 14px; padding: 12px 24px;">
+                  Finalizar pedido
+                </button>
+              </div>
+            }
+          </section>
+        }
+      </div>
+    </main>
   `
 })
 export class StorefrontComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly http = inject(HttpClient);
-  readonly theme = inject(TenantThemeService);
-  readonly products = signal<StorefrontProduct[]>([]);
+  private readonly state = inject(StoreStateService);
+
+  readonly slug = signal('');
+  readonly tenant = signal<TenantPublicInfo | null>(null);
+  readonly cartOpen = signal(false);
+  readonly orderConfirmed = signal<StoreOrder | null>(null);
+
+  readonly customerName = signal('');
+  readonly customerEmail = signal('');
+  readonly customerPhone = signal('');
+  readonly deliveryMethod = signal<'PICKUP' | 'MELHOR_ENVIO'>('PICKUP');
+  readonly paymentMethod = signal<'PIX' | 'CREDIT_CARD' | 'WHATSAPP'>('PIX');
+
+  readonly products = computed<StoreProduct[]>(() => this.state.getProducts(this.slug()));
+  readonly cart = computed<CartItem[]>(() => this.state.getCart(this.slug()));
+  readonly cartCount = computed(() => this.cart().reduce((sum, i) => sum + i.quantity, 0));
+  readonly cartTotal = computed(() =>
+    this.cart().reduce((sum, i) => sum + i.unitPrice * i.quantity, 0)
+  );
 
   async ngOnInit() {
-    const slug = this.route.snapshot.paramMap.get('slug');
-    if (!slug) return;
-
-    await this.theme.loadTenantBySlug(slug);
-    const tenant = this.theme.activeTenant();
-    if (!tenant) return;
-
+    this.slug.set(this.route.snapshot.paramMap.get('slug') ?? '');
     try {
-      const items = await firstValueFrom(
-        this.http.get<StorefrontProduct[]>(`${environment.catalogApiUrl}/api/storefront/${tenant.id}/products`)
+      const store = await firstValueFrom(
+        this.http.get<TenantPublicInfo>(`${environment.identityApiUrl}/api/tenants/public/${this.slug()}`)
       );
-      this.products.set(items);
+      this.tenant.set(store);
     } catch {
-      this.products.set([]);
+      this.tenant.set(null);
     }
+  }
+
+  maskPhone(value: string): string {
+    return maskPhoneBr(value);
+  }
+
+  addProductToCart(product: StoreProduct) {
+    this.orderConfirmed.set(null);
+    this.state.addToCart(this.slug(), {
+      productId: product.id,
+      name: product.name,
+      unitPrice: product.price,
+      quantity: 1
+    });
+    this.cartOpen.set(true);
+  }
+
+  removeItem(index: number) {
+    this.state.removeFromCart(this.slug(), index);
+  }
+
+  finalizeOrder() {
+    if (this.cart().length === 0) return;
+
+    const order: StoreOrder = {
+      id: crypto.randomUUID(),
+      tenantSlug: this.slug(),
+      customerName: this.customerName().trim() || 'Cliente',
+      customerEmail: this.customerEmail().trim() || 'cliente@exemplo.com',
+      customerPhone: this.customerPhone().trim(),
+      deliveryMethod: this.deliveryMethod(),
+      paymentMethod: this.paymentMethod(),
+      total: this.cartTotal(),
+      items: [...this.cart()],
+      createdAt: new Date().toISOString(),
+      status: this.paymentMethod() === 'WHATSAPP' ? 'READY_FOR_PICKUP' : 'PENDING'
+    };
+
+    this.state.createOrder(order);
+    this.orderConfirmed.set(order);
+    this.cartOpen.set(false);
   }
 }
